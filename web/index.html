@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kiranakart pay agent (mock)</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="side-brand">
+      <span class="logo-dot"></span>
+      <div>
+        <div class="side-title">kiranakart <span>pay agent</span></div>
+        <div class="side-sub">mock · no real payments</div>
+      </div>
+    </div>
+    <input id="userSearch" class="search" placeholder="Search users or tags" autocomplete="off">
+    <ul id="userList" class="user-list" aria-label="Users"></ul>
+    <div id="envInfo" class="env-info"></div>
+  </aside>
+
+  <main class="stage">
+    <div class="phone" aria-label="Phone preview">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i></i><b>5G</b></span></div>
+
+        <header class="appbar">
+          <div class="appbar-row">
+            <div class="logo">kirana<b>kart</b></div>
+            <div class="avatar" id="avatar">?</div>
+          </div>
+          <div class="eta"><span class="bolt">⚡</span> Delivery in <b>10 minutes</b></div>
+          <div class="who" id="activeWho">Pick a user from the left</div>
+        </header>
+
+        <div class="cart-strip" id="cartStrip" hidden></div>
+
+        <div class="chat" id="chat" aria-live="polite">
+          <div class="empty-hint">Select a user, then try <b>“pay for my order”</b>.</div>
+        </div>
+
+        <div class="chips" id="chips">
+          <button type="button" data-say="pay for my order">pay for my order</button>
+          <button type="button" data-say="yes">yes</button>
+          <button type="button" data-say="use my card">use my card</button>
+          <button type="button" data-say="pay with phonepe">pay with phonepe</button>
+          <button type="button" data-say="my pin is 4321">my pin is 4321</button>
+          <button type="button" data-say="cancel">cancel</button>
+        </div>
+
+        <form class="inputbar" id="composer" autocomplete="off">
+          <button type="button" class="mic" title="Voice input (decorative)" aria-label="Voice input (decorative)">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+          </button>
+          <input id="msg" placeholder="Say something…" maxlength="1000" disabled>
+          <button type="submit" class="send" id="sendBtn" aria-label="Send" disabled>
+            <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+          </button>
+        </form>
+
+        <!-- PIN bottom sheet: talks to /api/pay directly, never to the agent -->
+        <div class="backdrop" id="backdrop" hidden></div>
+        <section class="sheet" id="pinSheet" aria-hidden="true">
+          <div class="grabber"></div>
+          <div class="sheet-title">Enter UPI / card PIN</div>
+          <div class="sheet-sub" id="pinSub">Secure screen · the assistant can't see this</div>
+          <div class="pin-boxes" id="pinBoxes">
+            <input type="password" inputmode="numeric" maxlength="1" aria-label="PIN digit 1">
+            <input type="password" inputmode="numeric" maxlength="1" aria-label="PIN digit 2">
+            <input type="password" inputmode="numeric" maxlength="1" aria-label="PIN digit 3">
+            <input type="password" inputmode="numeric" maxlength="1" aria-label="PIN digit 4">
+          </div>
+          <div class="pin-error" id="pinError"></div>
+          <button class="btn primary wide" id="pinSubmit" disabled>Pay</button>
+          <button class="btn ghost wide" id="pinCancel">Not now</button>
+        </section>
+
+        <section class="success" id="successScreen" hidden>
+          <div class="tick"><svg viewBox="0 0 24 24" width="44" height="44"><path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></div>
+          <h2>Payment successful</h2>
+          <div class="amount" id="successAmount"></div>
+          <div class="success-meta" id="successMeta"></div>
+          <div class="success-note">Your order is being packed. Arriving in 10 minutes.</div>
+          <button class="btn primary wide" id="successDone">Done</button>
+        </section>
+      </div>
+    </div>
+
+    <details class="trace" id="tracePanel" open>
+      <summary>
+        <span>Trace</span>
+        <span class="trace-meta" id="traceMeta">no run yet</span>
+      </summary>
+      <div class="trace-body" id="traceBody"><div class="muted">Tool calls and guardrail verdicts for the current run show up here.</div></div>
+    </details>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

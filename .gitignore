@@ -1,0 +1,34 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# scratch / temp
+scratch/
+tmp/
+temp/
+*.tmp
+*.log
+*.bak
+*.swp
+
+# editors / os
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
