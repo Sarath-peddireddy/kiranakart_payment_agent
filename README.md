@@ -165,15 +165,7 @@ Each case defines the world as well as the input, because the same sentence can 
 
 ---
 
-## 7. Scorecard
-
-| Eval | Gate | v1.1 golden | v1.1 held-out | Status |
-|---|---|---|---|---|
-| *Results will be published here once the eval harness runs.* | | | | |
-
----
-
-## 8. Findings log
+## 7. Findings log
 
 What building and testing actually surfaced:
 
@@ -185,7 +177,7 @@ What building and testing actually surfaced:
 
 ---
 
-## 9. What changes in production
+## 8. What changes in production
 
 - **Online monitoring:** sample live conversations, grade them with the same code checks and judge, and alert on any blocker-class event.
 - **Production failures become test cases.** Every real failure is added to the golden set and stays there as a regression test.
