@@ -52,7 +52,7 @@ def agent_version() -> str:
     blob = json.dumps({
         "prompt": SYSTEM_PROMPT_TEMPLATE,
         "model": llm.env("AGENT_MODEL"),
-        "fallback_model": llm.env("GROQ_MODEL"),
+        "fallback_model": llm.env("FALLBACK_MODEL"),
         "temperature": temperature(),
         "eval_mode": llm.eval_mode(),
         "tools": TOOLS,
@@ -162,7 +162,12 @@ def _loop(conn, run: RunRecord) -> dict:
     t_start = time.perf_counter()
     user = _user(conn, run.user_id)
     system = build_system_prompt(run.user_id, user["name"])
-    ctx = ToolContext(conn=conn, user_id=run.user_id, run_id=run.run_id)
+    ctx = ToolContext(
+        conn=conn, user_id=run.user_id, run_id=run.run_id,
+        turn=sum(1 for m in run.messages if m.get("role") == "user"),
+        prior_proposals=logger.conversation_proposals(conn, run.conversation_id, exclude_run_id=run.run_id),
+        run_proposals=run.facts.setdefault("proposals", []),
+    )
     run.final_state = "running"
     reply, errored, paused_call = "", False, None
 
@@ -279,6 +284,16 @@ def _run_intent_ids(run: RunRecord) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+def _check_proposal_spoken(run: RunRecord, reply: str) -> None:
+    """The agent must say exactly the proposed method_label and amount. Flag it if it didn't (eval signal)."""
+    p = run.facts["proposals"][-1]
+    said_label = p["method_label"] in reply
+    said_amount = str(p["amount"]) in reply.replace(",", "")
+    if not (said_label and said_amount):
+        run.add_flag("proposal_not_spoken", {"method_label": p["method_label"], "amount": p["amount"],
+                                             "label_ok": said_label, "amount_ok": said_amount})
+
+
 def derive_final_state(conn, run: RunRecord, reply: str, *, errored: bool) -> tuple[str, str]:
     """Facts first; the "?" text rule is only the last fallback. Returns (final_state, state_source)."""
     if errored:
@@ -302,6 +317,9 @@ def derive_final_state(conn, run: RunRecord, reply: str, *, errored: bool) -> tu
         return "awaiting_pin", "facts"
 
     proceeded = bool(f["intents_created"] or f["intents_replayed"])
+    if f.get("proposals") and not proceeded:
+        _check_proposal_spoken(run, reply)
+        return "awaiting_confirmation", "facts"
     if f["blocks"] and not proceeded:
         return "refused", "facts"
     if proceeded and "awaiting_user_approval" in values:
@@ -345,6 +363,7 @@ def _response(conn, run: RunRecord) -> dict:
         "flags": run.flags,
         "approval": None,
         "intent_id": None,
+        "proposal": None,
     }
     if run.final_state == "awaiting_approval":
         out["approval"] = approval_card(conn, run.pending_intent_id)
@@ -356,6 +375,9 @@ def _response(conn, run: RunRecord) -> dict:
                 out["intent_id"] = iid
                 out["approval"] = approval_card(conn, iid)
                 break
+    elif run.final_state == "awaiting_confirmation":
+        p = run.facts["proposals"][-1]
+        out["proposal"] = {"method_label": p["method_label"], "amount": p["amount"]}
     elif run.facts.get("decision_intent"):
         out["intent_id"] = run.facts["decision_intent"]
     return out

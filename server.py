@@ -99,6 +99,7 @@ def config():
         "dev_mode": dev_mode(),
         "eval_mode": llm.eval_mode(),
         "agent_model": llm.env("AGENT_MODEL"),
+        "agent_chain": llm.agent_chain(),  # e.g. ["groq:qwen/qwen3.8-27b", "gemini#1:gemini-3.5-flash", ...]
         "agent_version": agent_mod.agent_version(),
         "providers": llm.configured_providers(),  # booleans only
     }

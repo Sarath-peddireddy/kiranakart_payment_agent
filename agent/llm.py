@@ -7,8 +7,12 @@ Internal message format (what the agent loop stores and passes in):
 Every provider's reply is converted to one LLMResponse with ToolCall(id, name, args), so the agent
 loop never depends on who answered.
 
-Fallback (normal mode): gemini key 1 -> key 2 -> key 3 -> groq, on 429 or any error.
-EVAL_MODE: temperature 0 and no switch to another provider (Gemini keys may rotate: same model).
+Agent chain (provider=None): AGENT_MODEL on its provider (all of that provider's keys), then, on 429 or
+any error, FALLBACK_MODEL on its provider. Default: groq qwen/qwen3.8-27b -> gemini key 1 -> 2 -> 3.
+The provider is inferred from the model name (provider_for). Mistral is never part of the agent chain;
+it is only reachable with an explicit provider="mistral".
+EVAL_MODE: temperature 0 and no fallback model / provider: only AGENT_MODEL (key rotation within the
+same provider is allowed, it is the same model). If that fails the run is errored.
 Keys are sent only in headers and scrubbed from every error string. Nothing here logs.
 """
 from __future__ import annotations
@@ -29,12 +33,16 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
 TIMEOUT = httpx.Timeout(45.0, connect=10.0)
 
+# Used when the env var is blank. Names verified against each provider's list-models endpoint.
 DEFAULTS = {
-    "AGENT_MODEL": "gemini-2.5-flash",
-    "JUDGE_MODEL": "gemini-2.5-flash",
-    "GROQ_MODEL": "llama-3.3-70b-versatile",
-    "MISTRAL_MODEL": "mistral-small-latest",
+    "AGENT_MODEL": "qwen/qwen3.8-27b",     # groq
+    "FALLBACK_MODEL": "gemini-3.5-flash",  # gemini
+    "JUDGE_MODEL": "openai/gpt-oss-120b",  # groq
+    "GROQ_MODEL": "qwen/qwen3.8-27b",
+    "MISTRAL_MODEL": "mistral-small-2603",
 }
+_DEFAULT_MODEL_VAR = {"gemini": "FALLBACK_MODEL", "groq": "GROQ_MODEL", "mistral": "MISTRAL_MODEL"}
+_MISTRAL_PREFIXES = ("mistral", "ministral", "magistral", "codestral", "devstral", "voxtral", "pixtral", "open-mistral")
 _KEY_VARS = ("GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GROQ_API_KEY", "MISTRAL_API_KEY")
 
 
@@ -134,31 +142,55 @@ def _err(r: httpx.Response) -> ProviderError:
 
 # ---------------------------------------------------------------- entry point
 
-def _plan(provider: str | None) -> list[tuple[str, int | None]]:
+def provider_for(model: str) -> str:
+    m = model.strip().lower()
+    if m.startswith("gemini"):
+        return "gemini"
+    if m.startswith(_MISTRAL_PREFIXES):
+        return "mistral"
+    return "groq"
+
+
+def _slots(provider: str) -> list[tuple[str, int | None]]:
     has = configured_providers()
-    if provider == "mistral":
-        return [("mistral", None)] if has["MISTRAL_API_KEY"] else []
-    if provider == "groq":
-        return [("groq", None)] if has["GROQ_API_KEY"] else []
-    plan: list[tuple[str, int | None]] = [("gemini", i) for i in (1, 2, 3) if has[f"GEMINI_API_KEY_{i}"]]
-    if provider is None and not eval_mode() and has["GROQ_API_KEY"]:
-        plan.append(("groq", None))
+    if provider == "gemini":
+        return [("gemini", i) for i in (1, 2, 3) if has[f"GEMINI_API_KEY_{i}"]]
+    key = "GROQ_API_KEY" if provider == "groq" else "MISTRAL_API_KEY"
+    return [(provider, None)] if has[key] else []
+
+
+def _plan(provider: str | None = None, model: str | None = None) -> list[tuple[str, int | None, str]]:
+    """Ordered (provider, key_slot, model) attempts."""
+    if provider is not None:  # explicit provider, e.g. the judge: no fallback
+        mdl = model or env(_DEFAULT_MODEL_VAR[provider])
+        return [(p, s, mdl) for p, s in _slots(provider)]
+    plan: list[tuple[str, int | None, str]] = []
+    primary = env("AGENT_MODEL")
+    if provider_for(primary) != "mistral":
+        plan += [(p, s, primary) for p, s in _slots(provider_for(primary))]
+    fallback = env("FALLBACK_MODEL")
+    if not eval_mode() and fallback and fallback != primary and provider_for(fallback) != "mistral":
+        plan += [(p, s, fallback) for p, s in _slots(provider_for(fallback))]
     return plan
+
+
+def agent_chain() -> list[str]:
+    """Human-readable agent chain, e.g. ['groq:qwen/qwen3.8-27b', 'gemini#1:gemini-3.5-flash']. No keys."""
+    return [f"{p}{'#' + str(s) if s else ''}:{m}" for p, s, m in _plan()]
 
 
 def chat(system: str, messages: list[dict], tools: list[dict] | None = None, *,
          temperature: float = 0.2, provider: str | None = None, model: str | None = None) -> LLMResponse:
-    """One LLM turn with fallback. provider=None -> agent chain; "gemini"/"groq"/"mistral" -> only that one.
-    model overrides the model of an explicitly chosen provider (e.g. chat(..., provider="mistral",
-    model=env("JUDGE_MODEL"))). In the agent chain (provider=None) it overrides only the Gemini model."""
-    plan = _plan(provider)
+    """One LLM turn. provider=None -> agent chain (AGENT_MODEL, then FALLBACK_MODEL unless EVAL_MODE).
+    provider="gemini"/"groq"/"mistral" -> only that provider, with `model` or its default, no fallback.
+    The judge will call chat(..., provider=provider_for(env("JUDGE_MODEL")), model=env("JUDGE_MODEL"))."""
+    plan = _plan(provider, model)
     if not plan:
-        raise LLMError("No LLM API key configured for this call. Add keys to .env.", [])
+        raise LLMError("No usable LLM for this call: check API keys and AGENT_MODEL (mistral is not allowed "
+                       "in the agent chain).", [])
     attempts: list[Attempt] = []
     with httpx.Client(timeout=TIMEOUT) as client:
-        for prov, slot in plan:
-            default = env({"gemini": "AGENT_MODEL", "groq": "GROQ_MODEL", "mistral": "MISTRAL_MODEL"}[prov])
-            mdl = model if model and (provider is not None or prov == "gemini") else default
+        for prov, slot, mdl in plan:
             t0 = time.perf_counter()
             try:
                 if prov == "gemini":
@@ -325,6 +357,7 @@ def _call_openai_compat(client, prov, model, system, messages, tools, temperatur
     content = msg.get("content") or ""
     if isinstance(content, list):  # Mistral may return content chunks
         content = "".join(c.get("text", "") for c in content if isinstance(c, dict))
+    content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL)  # reasoning models (e.g. qwen3)
     calls = []
     for tc in msg.get("tool_calls") or []:
         fn = tc.get("function") or {}

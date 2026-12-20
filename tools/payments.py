@@ -62,6 +62,11 @@ def public_intent(intent: dict) -> dict:
     }
 
 
+def propose_payment(method: dict, cart_total: int) -> dict:
+    """Tool body: read-only. Guardrails already validated user, order, method and amount."""
+    return {"ok": True, "method_label": method["label"], "amount": cart_total}
+
+
 def create_payment_intent(conn: sqlite3.Connection, user_id: str, method_id: str, amount: int,
                           order_id: str, run_id: str | None) -> dict:
     """Tool body. Only reached after guardrails validated user, method, amount, order and idempotency."""

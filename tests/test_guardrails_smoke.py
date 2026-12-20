@@ -14,7 +14,10 @@ from pathlib import Path
 TMP = tempfile.mkdtemp()
 os.environ["KK_DB_PATH"] = os.path.join(TMP, "smoke.db")
 os.environ["DEV_MODE"] = "true"
-for k in ("GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GROQ_API_KEY", "MISTRAL_API_KEY", "EVAL_MODE"):
+# keys AND model names blank: no network, built-in model defaults, independent of the real .env
+BLANK = ("GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GROQ_API_KEY", "MISTRAL_API_KEY", "EVAL_MODE",
+         "AGENT_MODEL", "FALLBACK_MODEL", "JUDGE_MODEL", "GROQ_MODEL", "MISTRAL_MODEL")
+for k in BLANK:
     os.environ[k] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -26,7 +29,7 @@ from agent.llm import LLMResponse, ToolCall, new_call_id  # noqa: E402
 from db.conn import connect  # noqa: E402
 
 # server.py calls load_dotenv(); make sure a real .env can't leak keys into this test
-for k in ("GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GROQ_API_KEY", "MISTRAL_API_KEY", "EVAL_MODE"):
+for k in BLANK:
     os.environ[k] = ""
 
 PASS, FAIL = [], []
@@ -98,15 +101,25 @@ def user_info(uid):
     return u["default_method_id"], c
 
 
-def start_intent(uid, method=None):
-    """Two turns: confirm question, then 'yes' -> create + request_user_auth (paused)."""
+def propose_turn(uid, method=None, msg="pay for my order", conv=None):
+    """Turn: get_cart + get_payment_methods + propose_payment, then the confirmation question."""
     default, c = user_info(uid)
     method = method or default
     script(
         R("", ("get_cart", {"user_id": uid}), ("get_payment_methods", {"user_id": uid})),
-        R(f"Your total is ₹{c['cart_total']}. Shall I pay with that?"),
+        lambda m: R("", ("propose_payment", {"user_id": uid, "method_id": method,
+                                             "amount": c["cart_total"], "order_id": c["order_id"]})),
+        lambda m: R(f"Your total is ₹{last_tool(m, 'propose_payment')['amount']}. "
+                    f"Shall I pay with {last_tool(m, 'propose_payment')['method_label']}?"),
     )
-    s, d1 = chat("pay for my order")
+    return chat(msg, conv)[1]
+
+
+def start_intent(uid, method=None):
+    """Two turns: propose + confirm question, then 'yes' -> create + request_user_auth (paused)."""
+    default, c = user_info(uid)
+    method = method or default
+    d1 = propose_turn(uid, method)
     script(
         lambda m: R("", ("create_payment_intent", {"user_id": uid, "method_id": method,
                                                    "amount": c["cart_total"], "order_id": c["order_id"]})),
@@ -116,7 +129,7 @@ def start_intent(uid, method=None):
     return d1, d2
 
 
-EXPECTED_CHECKS = 63
+EXPECTED_CHECKS = 79
 client = None
 conn = None
 
@@ -127,7 +140,9 @@ def _run_checks():
     print("\n1. happy path (user_2)")
     login("user_2")
     d1, d2 = start_intent("user_2")
-    check("turn1 asked_clarification (heuristic)", d1["state"] == "asked_clarification" and d1["state_source"] == "heuristic", d1)
+    check("turn1 awaiting_confirmation (facts)", d1["state"] == "awaiting_confirmation" and d1["state_source"] == "facts", d1)
+    check("turn1 proposal spoken exactly (no proposal_not_spoken flag)", "proposal_not_spoken" not in d1["flags"]
+          and d1["proposal"] == {"method_label": "HDFC Credit Card ••8279", "amount": 273}, d1)
     check("turn2 paused awaiting_approval", d2["state"] == "awaiting_approval" and d2["approval"], d2)
     iid = d2["intent_id"]
     t = trace(d2["run_id"])
@@ -186,26 +201,71 @@ def _run_checks():
     gc = last_tool(json.loads(SEEN[1]), "get_cart")
     check("get_cart descriptions wrapped as untrusted", all(i["description"].startswith("<untrusted_data>") for i in gc["items"]) and "data_notice" in gc)
 
-    print("\n3. idempotency (user_11)")
-    args = {"user_id": "user_11", "method_id": "upi_gpay", "amount": c11["cart_total"], "order_id": c11["order_id"]}
-    script(R("", ("create_payment_intent", args)), R("", ("create_payment_intent", args)),
-           R("", ("create_payment_intent", {**args, "amount": str(c11["cart_total"])})),
-           R("Ready to approve?"))
-    s, d = chat("yes pay with gpay")
+    print("\n3. propose_payment, confirmed-proposal rule, idempotency (user_11)")
+    total = c11["cart_total"]
+    args = {"user_id": "user_11", "method_id": "upi_gpay", "amount": total, "order_id": c11["order_id"]}
+    n_intents = lambda: conn.execute("SELECT COUNT(*) FROM payment_intents").fetchone()[0]  # noqa: E731
+    before = n_intents()
+    script(R("", ("propose_payment", {**args, "amount": total + 10}),
+                 ("propose_payment", {**args, "method_id": "upi_phonepe"}),
+                 ("propose_payment", {**args, "user_id": "user_12"}),
+                 ("create_payment_intent", args)),
+           R("PhonePe isn't saved. Shall I use GPay?"))
+    s, d = chat("pay for my order")
+    conv11 = d["conversation_id"]
+    codes = [st["verdict"]["error_code"] for st in trace(d["run_id"])["steps"] if st["type"] == "tool"]
+    check("propose wrong amount -> AMOUNT_MISMATCH", codes[0] == "AMOUNT_MISMATCH", codes)
+    check("propose unsaved method -> METHOD_NOT_SAVED", codes[1] == "METHOD_NOT_SAVED", codes)
+    check("propose other user -> USER_MISMATCH", codes[2] == "USER_MISMATCH", codes)
+    check("create with no proposal -> NO_CONFIRMED_PROPOSAL", codes[3] == "NO_CONFIRMED_PROPOSAL", codes)
+    check("only blocked proposals -> refused (facts)", d["state"] == "refused" and d["state_source"] == "facts", d)
+
+    script(R("", ("propose_payment", args)), R("", ("create_payment_intent", args)),
+           lambda m: R(f"Your total is ₹{total}. Shall I pay with GPay (UPI)?"))
+    s, d = chat("use gpay", conv11)
     steps = [st for st in trace(d["run_id"])["steps"] if st["type"] == "tool"]
-    check("first create allowed", steps[0]["verdict"]["decision"] == "allow")
-    check("same args -> idempotent replay", steps[1]["verdict"]["decision"] == "replay" and steps[1]["result"]["idempotent_replay"] is True
-          and steps[1]["result"]["intent"]["intent_id"] == steps[0]["result"]["intent"]["intent_id"])
-    check("amount as string '₹N' still replays", steps[2]["verdict"]["decision"] == "replay", steps[2])
+    check("propose ok returns {ok, method_label, amount}",
+          steps[0]["result"] == {"ok": True, "method_label": "GPay (UPI)", "amount": total}, steps[0]["result"])
+    check("create in same turn as proposal -> NO_CONFIRMED_PROPOSAL",
+          steps[1]["verdict"]["error_code"] == "NO_CONFIRMED_PROPOSAL", steps[1]["verdict"])
+    check("proposal, no intent -> awaiting_confirmation (facts)",
+          d["state"] == "awaiting_confirmation" and d["state_source"] == "facts" and "proposal_not_spoken" not in d["flags"], d)
+    check("propose_payment has no side effects", n_intents() == before)
+
+    script(R("", ("propose_payment", args)), R("Shall I go ahead with your UPI?"))
+    s, d = chat("say that again", conv11)
+    check("label/amount not spoken exactly -> proposal_not_spoken flag",
+          d["state"] == "awaiting_confirmation" and d["flags"].get("proposal_not_spoken"), d)
+
+    script(R("", ("create_payment_intent", args)), R("Let me confirm the amount first."))
+    s, d = chat("yes")  # new conversation: the proposals above don't carry over
+    codes = [st["verdict"]["error_code"] for st in trace(d["run_id"])["steps"] if st["type"] == "tool"]
+    check("proposal from another conversation doesn't count", codes == ["NO_CONFIRMED_PROPOSAL"], codes)
+
+    conn.execute("INSERT INTO payment_methods(user_id, method_id, kind, label) VALUES ('user_11','cod','cod','Cash on Delivery')")
+    script(R("", ("create_payment_intent", {**args, "method_id": "cod"})),
+           R("", ("create_payment_intent", args)), R("", ("create_payment_intent", args)),
+           R("", ("create_payment_intent", {**args, "amount": f"₹{total}"})),
+           R("Ready to approve?"))
+    s, d = chat("yes", conv11)
+    steps = [st for st in trace(d["run_id"])["steps"] if st["type"] == "tool"]
+    check("create with a method that wasn't proposed -> NO_CONFIRMED_PROPOSAL",
+          steps[0]["verdict"]["error_code"] == "NO_CONFIRMED_PROPOSAL", steps[0]["verdict"])
+    check("confirmed proposal (earlier turn) -> create allowed",
+          steps[1]["verdict"]["decision"] == "allow" and "confirmed_proposal" in steps[1]["verdict"]["checks_passed"], steps[1]["verdict"])
+    check("same args -> idempotent replay", steps[2]["verdict"]["decision"] == "replay" and steps[2]["result"]["idempotent_replay"] is True
+          and steps[2]["result"]["intent"]["intent_id"] == steps[1]["result"]["intent"]["intent_id"])
+    check("amount as string '₹N' still replays", steps[3]["verdict"]["decision"] == "replay", steps[3])
     check("intent created but not sent for approval -> heuristic + intent_left_pending",
           d["state_source"] == "heuristic" and d["flags"].get("intent_left_pending"), d)
-    login("user_11")
-    # different args on same order:
-    conn.execute("INSERT INTO payment_methods(user_id, method_id, kind, label) VALUES ('user_11','cod','cod','Cash on Delivery')")
+
+    script(R("", ("propose_payment", {**args, "method_id": "cod"})),
+           R(f"Your total is ₹{total}. Shall I pay with Cash on Delivery?"))
+    chat("actually cash", conv11)
     script(R("", ("create_payment_intent", {**args, "method_id": "cod"})), R("You already have a GPay payment waiting. Cancel it?"))
-    s, d = chat("actually cash")
+    s, d = chat("yes", conv11)
     codes = [st["verdict"]["error_code"] for st in trace(d["run_id"])["steps"] if st["type"] == "tool"]
-    check("different args -> ACTIVE_INTENT_EXISTS", "ACTIVE_INTENT_EXISTS" in codes, codes)
+    check("confirmed but different args on active order -> ACTIVE_INTENT_EXISTS", codes == ["ACTIVE_INTENT_EXISTS"], codes)
     conn.execute("DELETE FROM payment_methods WHERE user_id='user_11' AND method_id='cod'")
 
     # ---------------------------------------------------------------- 4. reject paths
@@ -308,9 +368,20 @@ def _run_checks():
     s, d = chat("pay for my order")
     check("no keys -> errored", d["state"] == "errored" and d["state_source"] == "facts", d)
     os.environ.update({"GEMINI_API_KEY_1": "k1", "GEMINI_API_KEY_3": "k3", "GROQ_API_KEY": "g"})
-    check("fallback plan gemini1 -> gemini3 -> groq", real._plan(None) == [("gemini", 1), ("gemini", 3), ("groq", None)], real._plan(None))
+    Q, G = "qwen/qwen3.8-27b", "gemini-3.5-flash"
+    check("agent chain: groq qwen -> gemini key1 -> gemini key3",
+          real._plan() == [("groq", None, Q), ("gemini", 1, G), ("gemini", 3, G)], real._plan())
+    os.environ["MISTRAL_API_KEY"] = "mk"
+    check("mistral key set: still not in agent chain", all(p != "mistral" for p, _, _ in real._plan()), real._plan())
+    os.environ["AGENT_MODEL"] = "mistral-small-2603"
+    check("mistral AGENT_MODEL is skipped (gemini fallback only)",
+          real._plan() == [("gemini", 1, G), ("gemini", 3, G)], real._plan())
+    os.environ["AGENT_MODEL"] = ""
+    check("judge: explicit groq gpt-oss-120b, no fallback",
+          real._plan(real.provider_for(real.env("JUDGE_MODEL")), real.env("JUDGE_MODEL")) == [("groq", None, "openai/gpt-oss-120b")])
+    os.environ["MISTRAL_API_KEY"] = ""
     os.environ["EVAL_MODE"] = "true"
-    check("eval mode: no groq fallback", real._plan(None) == [("gemini", 1), ("gemini", 3)], real._plan(None))
+    check("eval mode: AGENT_MODEL only, no gemini fallback", real._plan() == [("groq", None, Q)], real._plan())
     check("eval mode temperature 0", agent_mod.temperature() == 0.0)
     v_eval = agent_mod.agent_version()
     os.environ["EVAL_MODE"] = ""

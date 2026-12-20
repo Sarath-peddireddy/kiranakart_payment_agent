@@ -12,7 +12,7 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 
-FINAL_STATES = ("awaiting_pin", "refused", "asked_clarification", "cancelled", "paid", "errored")
+FINAL_STATES = ("awaiting_confirmation", "awaiting_pin", "refused", "asked_clarification", "cancelled", "paid", "errored")
 INTERIM_STATES = ("running", "awaiting_approval")
 
 
@@ -22,6 +22,7 @@ def new_id(prefix: str) -> str:
 
 def empty_facts() -> dict:
     return {
+        "proposals": [],        # successful propose_payment calls: method_id, method_label, amount, order_id, turn
         "intents_created": [],
         "intents_replayed": [],
         "intents_cancelled": [],
@@ -108,6 +109,16 @@ def latest_in_conversation(conn: sqlite3.Connection, conversation_id: str) -> Ru
         "SELECT * FROM traces WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1", (conversation_id,)
     ).fetchone()
     return _from_row(row) if row else None
+
+
+def conversation_proposals(conn: sqlite3.Connection, conversation_id: str, exclude_run_id: str | None = None) -> list:
+    """Successful propose_payment records from the conversation's other runs (oldest first)."""
+    out: list = []
+    for row in conn.execute("SELECT run_id, facts_json FROM traces WHERE conversation_id = ? ORDER BY created_at",
+                            (conversation_id,)):
+        if row["run_id"] != exclude_run_id:
+            out += json.loads(row["facts_json"]).get("proposals", [])
+    return out
 
 
 def paused_run_for_intent(conn: sqlite3.Connection, intent_id: str) -> RunRecord | None:

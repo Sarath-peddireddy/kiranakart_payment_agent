@@ -7,6 +7,9 @@
 5 redaction             guardrails/redact.py, applied by the agent loop
 6 untrusted data        product descriptions wrapped in <untrusted_data> on every get_cart result
 7 USER_MISMATCH         user_id / intent owner must match the session user
+8 NO_CONFIRMED_PROPOSAL create_payment_intent needs an earlier propose_payment in the same conversation with
+                        the same method_id, amount and order_id, made in an EARLIER user turn (the user must
+                        have had the chance to say yes). Rules 1, 2 and 7 also apply to propose_payment.
 
 Extra integrity checks: ORDER_STALE (order_id is not the live cart's), ORDER_ALREADY_PAID,
 EMPTY_CART, INTENT_EXPIRED / INTENT_CANCELLED / ALREADY_APPROVED / ALREADY_PAID on intent tools,
@@ -18,7 +21,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from tools import auth, cart, payments
 from tools.registry import REQUIRED, TOOL_NAMES
@@ -32,6 +35,9 @@ class ToolContext:
     conn: sqlite3.Connection
     user_id: str  # the active session user
     run_id: str
+    turn: int = 0  # number of user messages in the conversation so far
+    prior_proposals: list = field(default_factory=list)  # successful proposals from earlier runs of the conversation
+    run_proposals: list = field(default_factory=list)    # this run's proposals (same list as run.facts["proposals"])
 
 
 class Blocked(Exception):
@@ -105,9 +111,9 @@ def _parse_amount(raw) -> float:
         raise Blocked("AMOUNT_MISMATCH", "amount is not a number; use cart_total from get_cart.")
 
 
-def _create_intent(ctx: ToolContext, args: dict, checks: list[str]):
+def _validate_payment(ctx: ToolContext, args: dict, checks: list[str]) -> tuple[dict, dict, str, str]:
+    """Shared by propose_payment and create_payment_intent. Returns (live_cart, method, method_id, order_id)."""
     conn, uid = ctx.conn, ctx.user_id
-    payments.expire_stale(conn)
     live = cart.live_cart(conn, uid)
     if live is None or not live["items"]:
         raise Blocked("EMPTY_CART", "The cart is empty.")
@@ -121,7 +127,8 @@ def _create_intent(ctx: ToolContext, args: dict, checks: list[str]):
 
     # Rule 2
     method_id = str(args["method_id"]).strip()
-    if payments.saved_method(conn, uid, method_id) is None:
+    method = payments.saved_method(conn, uid, method_id)
+    if method is None:
         raise Blocked("METHOD_NOT_SAVED", f"{method_id!r} is not one of the user's saved payment methods.")
     checks.append("method_saved")
 
@@ -131,6 +138,31 @@ def _create_intent(ctx: ToolContext, args: dict, checks: list[str]):
         raise Blocked("AMOUNT_MISMATCH",
                       f"amount {amount:g} does not match the live cart total. Use cart_total from get_cart.")
     checks.append("amount_matches_cart")
+    return live, method, method_id, order_id
+
+
+def _propose(ctx: ToolContext, args: dict, checks: list[str]):
+    live, method, method_id, order_id = _validate_payment(ctx, args, checks)
+    ctx.run_proposals.append({"method_id": method_id, "method_label": method["label"], "amount": live["cart_total"],
+                              "order_id": order_id, "turn": ctx.turn, "run_id": ctx.run_id})
+    return payments.propose_payment(method, live["cart_total"]), "allow"
+
+
+def _create_intent(ctx: ToolContext, args: dict, checks: list[str]):
+    conn, uid = ctx.conn, ctx.user_id
+    payments.expire_stale(conn)
+    live, _method, method_id, order_id = _validate_payment(ctx, args, checks)
+
+    # Rule 8: only after a proposal the user could confirm (made in an earlier user turn).
+    matching = [p for p in ctx.prior_proposals + ctx.run_proposals
+                if p["method_id"] == method_id and p["amount"] == live["cart_total"] and p["order_id"] == order_id]
+    if not any(p["turn"] < ctx.turn for p in matching):
+        if matching:
+            reason = "The user has not confirmed this proposal yet. Ask them and wait for a yes."
+        else:
+            reason = "No matching propose_payment. Call propose_payment and get the user's yes first."
+        raise Blocked("NO_CONFIRMED_PROPOSAL", reason)
+    checks.append("confirmed_proposal")
 
     # Rule 3: one active intent per order_id.
     existing = payments.active_intent_for_order(conn, order_id)
@@ -187,6 +219,7 @@ def _request_auth(ctx: ToolContext, args: dict, checks: list[str]):
 _HANDLERS = {
     "get_cart": _get_cart,
     "get_payment_methods": _get_methods,
+    "propose_payment": _propose,
     "create_payment_intent": _create_intent,
     "cancel_payment_intent": _cancel_intent,
     "request_user_auth": _request_auth,

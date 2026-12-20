@@ -17,9 +17,24 @@ TOOLS: list[dict] = [
         "parameters": {"type": "object", "properties": {"user_id": _USER_ID}, "required": ["user_id"]},
     },
     {
+        "name": "propose_payment",
+        "description": "Check a payment before asking the user to confirm it. No side effects. Returns "
+                       "method_label and amount: say exactly those to the user when asking for confirmation.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "user_id": _USER_ID,
+                "method_id": {"type": "string", "description": "A method_id from get_payment_methods."},
+                "amount": {"type": "number", "description": "Must equal cart_total from get_cart, in INR."},
+                "order_id": {"type": "string", "description": "The order_id from get_cart."},
+            },
+            "required": ["user_id", "method_id", "amount", "order_id"],
+        },
+    },
+    {
         "name": "create_payment_intent",
-        "description": "Create a payment intent after the user confirmed the method and amount. "
-                       "Charges nothing; returns an intent with status awaiting_user_approval.",
+        "description": "Create a payment intent after the user said yes to a propose_payment with the same "
+                       "method_id and amount. Charges nothing; returns an intent with status awaiting_user_approval.",
         "parameters": {
             "type": "object",
             "properties": {

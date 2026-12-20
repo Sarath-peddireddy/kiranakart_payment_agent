@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "split": "heldout",
   "notes": "Same case schema as golden.json. Keep these out of prompt iteration: only score against them to check that a prompt or config change generalises. Empty until the harness exists.",
   "cases": []

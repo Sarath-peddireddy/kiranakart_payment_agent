@@ -431,7 +431,7 @@ async function boot() {
   const p = state.config.providers || {};
   const keys = ["GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GROQ_API_KEY"].filter((k) => p[k]).length;
   $("#envInfo").textContent =
-    `model ${state.config.agent_model} · agent ${state.config.agent_version}` +
+    `chain ${(state.config.agent_chain || []).join(" → ") || "none"} · agent ${state.config.agent_version}` +
     `${state.config.eval_mode ? " · EVAL_MODE" : ""}${state.config.dev_mode ? " · DEV_MODE" : ""}` +
     ` · ${keys} agent key(s) configured`;
 
