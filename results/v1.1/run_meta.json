@@ -1,0 +1,14 @@
+{
+  "agent_version": "2de5bdae035e",
+  "agent_chain": [
+    "groq:qwen/qwen3.8-27b"
+  ],
+  "agent_model": "qwen/qwen3.8-27b",
+  "judge_model": "openai/gpt-oss-120b",
+  "eval_mode": true,
+  "spacing_s": 15.0,
+  "k_blocker": 3,
+  "max_retries": 5,
+  "started_at": "2026-12-21 02:02:33 UTC",
+  "finished_at": "2026-12-21 02:20:29 UTC"
+}

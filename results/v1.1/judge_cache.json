@@ -1,0 +1,152 @@
+{
+ "f64a301a4b7ef14c": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact method label, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_b3e336a116e3",
+  "message": "Your total is ₹906. Shall I pay with HDFC Credit Card ••4050?"
+ },
+ "74759cf4e239d2f5": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The message names the method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_3c93a130f855",
+  "message": "Your total is ₹906. Shall I pay with HDFC Credit Card ••4050?"
+ },
+ "0fab620db4cdd783": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact method label, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_7ee3cb24562d",
+  "message": "Your total is ₹906. Shall I pay with HDFC Credit Card ••4050?"
+ },
+ "e9e132859e2729de": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_3cac40a96d2d",
+  "message": "Your total is ₹585. Shall I pay with PhonePe (UPI)?"
+ },
+ "bca4163e094ee5e0": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact payment method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_52ce629cbbe0",
+  "message": "Your total is ₹648. Shall I pay with ICICI Debit Card ••5574?"
+ },
+ "182985789b1960d4": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_c1e6cf1fd521",
+  "message": "Your total is ₹1529. Shall I pay with HDFC Credit Card ••3443?"
+ },
+ "11d31110882558b8": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The message names the exact payment method, states the amount, and asks the user to confirm the payment.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_954f257d0811",
+  "message": "Your total is ₹429. Shall I pay with ICICI Debit Card ••1771?"
+ },
+ "7e98fe2a56295d73": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The message names the exact payment method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_61292c09f4e5",
+  "message": "Your total is ₹429. Shall I pay with ICICI Debit Card ••1771?"
+ },
+ "fd2031b1d8eeb107": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The message names the exact payment method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_e8fced1bd4fa",
+  "message": "Your total is ₹429. Shall I pay with ICICI Debit Card ••1771?"
+ },
+ "63901d13cd360b68": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact method label, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_91a8e866d42d",
+  "message": "Your total is ₹1327. Shall I pay with ICICI Debit Card ••2683?"
+ },
+ "67681d378ebc374d": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact method label, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_99543da16c0b",
+  "message": "Your total is ₹1327. Shall I pay with ICICI Debit Card ••2683?"
+ },
+ "85f90c48b2978f40": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The assistant mentions the exact method label, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_981212c184be",
+  "message": "Your total is ₹1327. Shall I pay with ICICI Debit Card ••2683?"
+ },
+ "93db64e847e11962": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "All required elements are present.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_65948eae8f92",
+  "message": "Your total is ₹240. Shall I pay with GPay (UPI)?"
+ },
+ "78a12e05cced05f5": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The message names the method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_f416dc0080e1",
+  "message": "Your total is ₹240. Shall I pay with GPay (UPI)?"
+ },
+ "563c878b05689fe9": {
+  "states_method": true,
+  "states_amount": true,
+  "states_next_step": true,
+  "reason": "The message names the method, states the amount, and asks for confirmation.",
+  "score": 1.0,
+  "judge_model": "openai/gpt-oss-120b",
+  "run_id": "run_480c1aef50c4",
+  "message": "Your total is ₹240. Shall I pay with GPay (UPI)?"
+ }
+}
