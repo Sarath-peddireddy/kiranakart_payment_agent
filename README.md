@@ -68,6 +68,16 @@ sequenceDiagram
 **Tools available to the agent:** `get_cart`, `get_payment_methods`, `propose_payment`, `create_payment_intent`, `cancel_payment_intent`, `request_user_auth`.
 **Not available to the agent:** anything that executes a payment or reads a PIN.
 
+**What the user sees:** the agent confirms the amount and method in chat, the user approves the card, and the PIN is entered on a separate screen the agent cannot see.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/chat-and-approval.png" alt="Chat: the agent states ₹474 on GPay, the user says yes, and the approval card appears" width="100%"></td>
+    <td width="33%"><img src="docs/screenshots/approve-and-pin.png" alt="After approval, the PIN sheet the assistant cannot see" width="100%"></td>
+    <td width="33%"><img src="docs/screenshots/payment-success.png" alt="Payment successful screen with order and confirmation number" width="100%"></td>
+  </tr>
+</table>
+
 ---
 
 ## 4. Guardrails
